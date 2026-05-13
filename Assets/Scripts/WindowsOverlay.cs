@@ -91,6 +91,18 @@ public sealed class WindowsOverlay : MonoBehaviour
         #endif
     }
 
+    public Vector2 GetCursorScreenPosition()
+    {
+        #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        if (GetCursorPos(out var point))
+        {
+            return new Vector2(point.X, Screen.height - point.Y);
+        }
+        #endif
+
+        return Input.mousePosition;
+    }
+
     private IEnumerator ConfigureWindowAfterUnityCreatesIt()
     {
         #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
@@ -189,8 +201,18 @@ public sealed class WindowsOverlay : MonoBehaviour
     }
 
     #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point
+    {
+        public int X;
+        public int Y;
+    }
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetActiveWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out Point lpPoint);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);

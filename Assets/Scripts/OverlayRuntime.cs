@@ -5,10 +5,14 @@ using UnityEngine.UI;
 [ExecuteAlways]
 public sealed class OverlayRuntime : MonoBehaviour
 {
+    private const float AnimalBlockedZonePadding = 12f;
+
     private WindowsOverlay overlay;
     private Canvas controlsCanvas;
     private Text statusText;
+    private RectTransform animalRect;
     private bool hotkeyWasDown;
+    private bool workMode;
 
     private void Awake()
     {
@@ -49,6 +53,8 @@ public sealed class OverlayRuntime : MonoBehaviour
         {
             Application.Quit();
         }
+
+        UpdateAnimalBlockedZone();
     }
 
     private void StartOverlayRuntime()
@@ -115,8 +121,10 @@ public sealed class OverlayRuntime : MonoBehaviour
     private void CreateAnimalLayer()
     {
         var canvas = CreateCanvas("Animal Layer", 0);
-        if (canvas.transform.Find("Test Cat") != null)
+        var existingAnimal = canvas.transform.Find("Test Cat");
+        if (existingAnimal != null)
         {
+            animalRect = existingAnimal.GetComponent<RectTransform>();
             return;
         }
 
@@ -127,12 +135,12 @@ public sealed class OverlayRuntime : MonoBehaviour
         image.sprite = CreateAnimalSprite();
         image.raycastTarget = false;
 
-        var rect = animal.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 0f);
-        rect.anchorMax = new Vector2(0.5f, 0f);
-        rect.pivot = new Vector2(0.5f, 0f);
-        rect.sizeDelta = new Vector2(128f, 84f);
-        rect.anchoredPosition = new Vector2(-420f, 34f);
+        animalRect = animal.GetComponent<RectTransform>();
+        animalRect.anchorMin = new Vector2(0.5f, 0f);
+        animalRect.anchorMax = new Vector2(0.5f, 0f);
+        animalRect.pivot = new Vector2(0.5f, 0f);
+        animalRect.sizeDelta = new Vector2(128f, 84f);
+        animalRect.anchoredPosition = new Vector2(-420f, 34f);
 
         animal.AddComponent<AnimalWalker>().Configure(155f, 34f);
     }
@@ -320,6 +328,8 @@ public sealed class OverlayRuntime : MonoBehaviour
 
     private void EnterWorkMode()
     {
+        workMode = true;
+
         if (controlsCanvas != null)
         {
             controlsCanvas.enabled = false;
@@ -328,12 +338,14 @@ public sealed class OverlayRuntime : MonoBehaviour
         if (overlay != null)
         {
             overlay.SetTopMost(true);
-            overlay.SetClickThrough(true);
+            UpdateAnimalBlockedZone();
         }
     }
 
     private void SetSetupMode()
     {
+        workMode = false;
+
         if (controlsCanvas != null)
         {
             controlsCanvas.enabled = true;
@@ -346,6 +358,38 @@ public sealed class OverlayRuntime : MonoBehaviour
         {
             statusText.text = "Test mode: the button enables click-through. Press Ctrl + Alt + O to show this panel again. Press Esc to quit.";
         }
+    }
+
+    private void UpdateAnimalBlockedZone()
+    {
+        if (!workMode || overlay == null || animalRect == null)
+        {
+            return;
+        }
+
+        bool cursorOverAnimal = IsCursorOverAnimalBlockedZone();
+        bool shouldClickThrough = !cursorOverAnimal;
+        if (overlay.IsClickThrough != shouldClickThrough)
+        {
+            overlay.SetClickThrough(shouldClickThrough);
+        }
+    }
+
+    private bool IsCursorOverAnimalBlockedZone()
+    {
+        var corners = new Vector3[4];
+        animalRect.GetWorldCorners(corners);
+
+        float minX = Mathf.Min(corners[0].x, corners[1].x, corners[2].x, corners[3].x) - AnimalBlockedZonePadding;
+        float maxX = Mathf.Max(corners[0].x, corners[1].x, corners[2].x, corners[3].x) + AnimalBlockedZonePadding;
+        float minY = Mathf.Min(corners[0].y, corners[1].y, corners[2].y, corners[3].y) - AnimalBlockedZonePadding;
+        float maxY = Mathf.Max(corners[0].y, corners[1].y, corners[2].y, corners[3].y) + AnimalBlockedZonePadding;
+        Vector2 cursorPosition = overlay.GetCursorScreenPosition();
+
+        return cursorPosition.x >= minX
+            && cursorPosition.x <= maxX
+            && cursorPosition.y >= minY
+            && cursorPosition.y <= maxY;
     }
 
     private static void FillRect(Texture2D texture, int startX, int startY, int width, int height, Color32 color)

@@ -6,6 +6,7 @@ using UnityEngine.UI;
 public sealed class OverlayRuntime : MonoBehaviour
 {
     private const float AnimalBlockedZonePadding = 12f;
+    private const float AnimalBottomSafePadding = 96f;
 
     private WindowsOverlay overlay;
     private Canvas controlsCanvas;
@@ -60,6 +61,7 @@ public sealed class OverlayRuntime : MonoBehaviour
     private void StartOverlayRuntime()
     {
         EnsureSceneBuilt();
+        ConfigureFrameRate();
 
         overlay = GetComponent<WindowsOverlay>();
         if (overlay == null)
@@ -69,6 +71,12 @@ public sealed class OverlayRuntime : MonoBehaviour
 
         overlay.Initialize();
         SetSetupMode();
+    }
+
+    private void ConfigureFrameRate()
+    {
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = 120;
     }
 
     private void EnsureSceneBuilt()
@@ -125,6 +133,28 @@ public sealed class OverlayRuntime : MonoBehaviour
         if (existingAnimal != null)
         {
             animalRect = existingAnimal.GetComponent<RectTransform>();
+            animalRect.anchoredPosition = new Vector2(animalRect.anchoredPosition.x, AnimalBottomSafePadding);
+
+            if (existingAnimal.TryGetComponent(out Image image1))
+            {
+                image1.raycastTarget = true;
+            }
+
+            if (existingAnimal.TryGetComponent(out AnimalWalker walker))
+            {
+                walker.Configure(155f, AnimalBottomSafePadding);
+            }
+
+            if (!existingAnimal.TryGetComponent<AnimalDragHandler>(out _))
+            {
+                existingAnimal.gameObject.AddComponent<AnimalDragHandler>();
+            }
+
+            if (!existingAnimal.TryGetComponent<AnimalSpriteAnimator>(out _))
+            {
+                existingAnimal.gameObject.AddComponent<AnimalSpriteAnimator>();
+            }
+
             return;
         }
 
@@ -133,16 +163,18 @@ public sealed class OverlayRuntime : MonoBehaviour
 
         var image = animal.AddComponent<Image>();
         image.sprite = CreateAnimalSprite();
-        image.raycastTarget = false;
+        image.raycastTarget = true;
 
         animalRect = animal.GetComponent<RectTransform>();
         animalRect.anchorMin = new Vector2(0.5f, 0f);
         animalRect.anchorMax = new Vector2(0.5f, 0f);
         animalRect.pivot = new Vector2(0.5f, 0f);
         animalRect.sizeDelta = new Vector2(128f, 84f);
-        animalRect.anchoredPosition = new Vector2(-420f, 34f);
+        animalRect.anchoredPosition = new Vector2(-420f, AnimalBottomSafePadding);
 
-        animal.AddComponent<AnimalWalker>().Configure(155f, 34f);
+        animal.AddComponent<AnimalWalker>().Configure(155f, AnimalBottomSafePadding);
+        animal.AddComponent<AnimalSpriteAnimator>();
+        animal.AddComponent<AnimalDragHandler>();
     }
 
     private void CreateControls()

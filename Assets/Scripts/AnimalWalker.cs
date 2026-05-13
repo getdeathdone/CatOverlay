@@ -44,13 +44,18 @@ public sealed class AnimalWalker : MonoBehaviour
             position.x = -halfParent - halfWidth;
         }
 
-        rectTransform.localScale = new Vector3(direction, 1f, 1f);
+        rectTransform.localScale = new Vector3(-direction, 1f, 1f);
         rectTransform.anchoredPosition = position;
     }
 
     public void Configure(float pixelsPerSecond, float bottomPadding)
     {
         speed = pixelsPerSecond;
+        groundPadding = bottomPadding;
+    }
+
+    public void SetBottomPadding(float bottomPadding)
+    {
         groundPadding = bottomPadding;
     }
 }

@@ -210,7 +210,7 @@ public sealed class OverlayRuntime : MonoBehaviour
         textObject.transform.SetParent(parent, false);
         var text = textObject.AddComponent<Text>();
         text.text = value;
-        text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        text.font = GetBuiltInFont();
         text.fontSize = size;
         text.fontStyle = style;
         text.alignment = TextAnchor.MiddleCenter;
@@ -219,6 +219,17 @@ public sealed class OverlayRuntime : MonoBehaviour
         text.verticalOverflow = VerticalWrapMode.Truncate;
         text.raycastTarget = false;
         return text;
+    }
+
+    private Font GetBuiltInFont()
+    {
+        var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (font != null)
+        {
+            return font;
+        }
+
+        return Resources.GetBuiltinResource<Font>("Arial.ttf");
     }
 
     private void CreateButton(Transform parent, string name, string label, Vector2 anchoredPosition, UnityEngine.Events.UnityAction onClick)

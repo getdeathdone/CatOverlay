@@ -7,8 +7,7 @@ public sealed class WindowsOverlay : MonoBehaviour
 {
     private const int GwlStyle = -16;
     private const int GwlExStyle = -20;
-    private const int SmCxScreen = 0;
-    private const int SmCyScreen = 1;
+    private const uint SpiGetWorkArea = 0x0030;
     private const long WsPopup = 0x80000000L;
     private const long WsVisible = 0x10000000L;
     private const int WsExTopMost = 0x00000008;
@@ -28,6 +27,7 @@ public sealed class WindowsOverlay : MonoBehaviour
     private static readonly IntPtr HwndNoTopMost = new IntPtr(-2);
 
     private IntPtr windowHandle;
+    private RectInt overlayWorkArea;
     private bool isClickThrough;
     private bool isTopMost;
 
@@ -38,8 +38,9 @@ public sealed class WindowsOverlay : MonoBehaviour
         Application.runInBackground = true;
 
         #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        overlayWorkArea = GetWindowsWorkArea();
         Screen.fullScreenMode = FullScreenMode.Windowed;
-        Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, false);
+        Screen.SetResolution(overlayWorkArea.width, overlayWorkArea.height, false);
         StartCoroutine(ConfigureWindowAfterUnityCreatesIt());
         #endif
     }
@@ -96,7 +97,7 @@ public sealed class WindowsOverlay : MonoBehaviour
         #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         if (GetCursorPos(out var point))
         {
-            return new Vector2(point.X, Screen.height - point.Y);
+            return new Vector2(point.X - overlayWorkArea.x, overlayWorkArea.height - (point.Y - overlayWorkArea.y));
         }
         #endif
 
@@ -143,11 +144,17 @@ public sealed class WindowsOverlay : MonoBehaviour
             return;
         }
 
-        int width = GetSystemMetrics(SmCxScreen);
-        int height = GetSystemMetrics(SmCyScreen);
+        overlayWorkArea = GetWindowsWorkArea();
         SetWindowLongPtr(windowHandle, GwlStyle, new IntPtr(WsPopup | WsVisible));
-        Screen.SetResolution(width, height, false);
-        SetWindowPos(windowHandle, HwndTopMost, 0, 0, width, height, SwpNoActivate | SwpFrameChanged | SwpShowWindow);
+        Screen.SetResolution(overlayWorkArea.width, overlayWorkArea.height, false);
+        SetWindowPos(
+            windowHandle,
+            HwndTopMost,
+            overlayWorkArea.x,
+            overlayWorkArea.y,
+            overlayWorkArea.width,
+            overlayWorkArea.height,
+            SwpNoActivate | SwpFrameChanged | SwpShowWindow);
         #endif
     }
 
@@ -200,7 +207,28 @@ public sealed class WindowsOverlay : MonoBehaviour
         #endif
     }
 
+    private RectInt GetWindowsWorkArea()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        if (SystemParametersInfo(SpiGetWorkArea, 0, out var rect, 0))
+        {
+            return new RectInt(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+        }
+        #endif
+
+        return new RectInt(0, 0, Screen.width, Screen.height);
+    }
+
     #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WinRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct Point
     {
@@ -220,8 +248,8 @@ public sealed class WindowsOverlay : MonoBehaviour
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
-    [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int nIndex);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, out WinRect pvParam, uint fWinIni);
 
     [DllImport("user32.dll")]
     private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);

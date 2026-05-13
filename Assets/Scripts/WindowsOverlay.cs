@@ -1,16 +1,27 @@
 using System;
+using System.Collections;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
 public sealed class WindowsOverlay : MonoBehaviour
 {
+    private const int GwlStyle = -16;
     private const int GwlExStyle = -20;
+    private const int SmCxScreen = 0;
+    private const int SmCyScreen = 1;
+    private const long WsPopup = 0x80000000L;
+    private const long WsVisible = 0x10000000L;
+    private const int WsExTopMost = 0x00000008;
     private const int WsExLayered = 0x00080000;
     private const int WsExTransparent = 0x00000020;
-    private const uint LwaAlpha = 0x00000002;
+    private const int WsExToolWindow = 0x00000080;
+    private const int WsExAppWindow = 0x00040000;
+    private const uint TransparentColorKey = 0x00000000;
+    private const uint LwaColorKey = 0x00000001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
     private const uint SwpShowWindow = 0x0040;
 
     private static readonly IntPtr HwndTopMost = new IntPtr(-1);
@@ -27,12 +38,9 @@ public sealed class WindowsOverlay : MonoBehaviour
         Application.runInBackground = true;
 
         #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
-        Screen.fullScreenMode = FullScreenMode.FullScreenWindow;
-        Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
-        windowHandle = GetActiveWindow();
-        ApplyTransparentFrame();
-        SetTopMost(true);
-        SetClickThrough(false);
+        Screen.fullScreenMode = FullScreenMode.Windowed;
+        Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, false);
+        StartCoroutine(ConfigureWindowAfterUnityCreatesIt());
         #endif
     }
 
@@ -43,7 +51,7 @@ public sealed class WindowsOverlay : MonoBehaviour
         #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
         if (windowHandle == IntPtr.Zero)
         {
-            windowHandle = GetActiveWindow();
+            windowHandle = ResolveWindowHandle();
         }
 
         SetWindowPos(
@@ -64,23 +72,10 @@ public sealed class WindowsOverlay : MonoBehaviour
         #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
         if (windowHandle == IntPtr.Zero)
         {
-            windowHandle = GetActiveWindow();
+            windowHandle = ResolveWindowHandle();
         }
 
-        var style = GetWindowLongPtr(windowHandle, GwlExStyle).ToInt64();
-        style |= WsExLayered;
-
-        if (enabled)
-        {
-            style |= WsExTransparent;
-        }
-        else
-        {
-            style &= ~WsExTransparent;
-        }
-
-        SetWindowLongPtr(windowHandle, GwlExStyle, new IntPtr(style));
-        SetLayeredWindowAttributes(windowHandle, 0, 255, LwaAlpha);
+        ApplyOverlayWindowStyles(enabled);
         #endif
     }
 
@@ -96,38 +91,118 @@ public sealed class WindowsOverlay : MonoBehaviour
         #endif
     }
 
+    private IEnumerator ConfigureWindowAfterUnityCreatesIt()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        yield return null;
+        yield return new WaitForEndOfFrame();
+
+        windowHandle = ResolveWindowHandle();
+        ApplyBorderlessFullscreenWindow();
+        ApplyTransparentFrame();
+        ApplyOverlayWindowStyles(false);
+        SetTopMost(true);
+
+        yield return null;
+        ApplyBorderlessFullscreenWindow();
+        ApplyOverlayWindowStyles(isClickThrough);
+        #else
+        yield break;
+        #endif
+    }
+
     private void ApplyTransparentFrame()
     {
         #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
-        var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-        DwmExtendFrameIntoClientArea(windowHandle, ref margins);
-        var style = GetWindowLongPtr(windowHandle, GwlExStyle).ToInt64() | WsExLayered;
-        SetWindowLongPtr(windowHandle, GwlExStyle, new IntPtr(style));
-        SetLayeredWindowAttributes(windowHandle, 0, 255, LwaAlpha);
+        if (windowHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        ApplyColorKeyTransparency();
+        #endif
+    }
+
+    private void ApplyBorderlessFullscreenWindow()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        if (windowHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        int width = GetSystemMetrics(SmCxScreen);
+        int height = GetSystemMetrics(SmCyScreen);
+        SetWindowLongPtr(windowHandle, GwlStyle, new IntPtr(WsPopup | WsVisible));
+        Screen.SetResolution(width, height, false);
+        SetWindowPos(windowHandle, HwndTopMost, 0, 0, width, height, SwpNoActivate | SwpFrameChanged | SwpShowWindow);
+        #endif
+    }
+
+    private void ApplyOverlayWindowStyles(bool clickThrough)
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        if (windowHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var exStyle = GetWindowLongPtr(windowHandle, GwlExStyle).ToInt64();
+        exStyle |= WsExLayered | WsExToolWindow | WsExTopMost;
+        exStyle &= ~WsExAppWindow;
+
+        if (clickThrough)
+        {
+            exStyle |= WsExTransparent;
+        }
+        else
+        {
+            exStyle &= ~WsExTransparent;
+        }
+
+        SetWindowLongPtr(windowHandle, GwlExStyle, new IntPtr(exStyle));
+        ApplyColorKeyTransparency();
+        SetWindowPos(windowHandle, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate | SwpFrameChanged | SwpShowWindow);
+        #endif
+    }
+
+    private void ApplyColorKeyTransparency()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        SetLayeredWindowAttributes(windowHandle, TransparentColorKey, 0, LwaColorKey);
+        #endif
+    }
+
+    private IntPtr ResolveWindowHandle()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        var handle = GetActiveWindow();
+        if (handle != IntPtr.Zero)
+        {
+            return handle;
+        }
+
+        return FindWindow(null, Application.productName);
+        #else
+        return IntPtr.Zero;
         #endif
     }
 
     #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Margins
-    {
-        public int Left;
-        public int Right;
-        public int Top;
-        public int Bottom;
-    }
-
     [DllImport("user32.dll")]
     private static extern IntPtr GetActiveWindow();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
     [DllImport("user32.dll")]
-    private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+    private static extern int GetSystemMetrics(int nIndex);
 
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
+    [DllImport("user32.dll")]
+    private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);

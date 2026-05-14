@@ -18,9 +18,11 @@ public sealed class WindowsTrayController : MonoBehaviour
     private const int LrShared = 0x00008000;
     private const uint MfString = 0x00000000;
     private const uint MfSeparator = 0x00000800;
+    private const uint MfChecked = 0x00000008;
     private const uint TpmRightButton = 0x0002;
     private const int MenuRestore = 1001;
-    private const int MenuExit = 1002;
+    private const int MenuAlwaysOnTop = 1002;
+    private const int MenuExit = 1003;
     private const uint NimAdd = 0x00000000;
     private const uint NimDelete = 0x00000002;
     private const uint NifMessage = 0x00000001;
@@ -174,6 +176,12 @@ public sealed class WindowsTrayController : MonoBehaviour
                 Application.Quit();
                 return IntPtr.Zero;
             }
+
+            if (commandId == MenuAlwaysOnTop && overlay != null)
+            {
+                overlay.SetTopMost(!overlay.IsTopMost);
+                return IntPtr.Zero;
+            }
         }
 
         return originalWndProc != IntPtr.Zero
@@ -196,6 +204,8 @@ public sealed class WindowsTrayController : MonoBehaviour
         }
 
         AppendMenu(menu, MfString, new IntPtr(MenuRestore), "Restore");
+        uint alwaysOnTopFlags = MfString | (overlay != null && overlay.IsTopMost ? MfChecked : 0);
+        AppendMenu(menu, alwaysOnTopFlags, new IntPtr(MenuAlwaysOnTop), "Always on top");
         AppendMenu(menu, MfSeparator, IntPtr.Zero, string.Empty);
         AppendMenu(menu, MfString, new IntPtr(MenuExit), "Exit");
         SetForegroundWindow(windowHandle);

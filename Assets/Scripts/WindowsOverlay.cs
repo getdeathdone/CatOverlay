@@ -35,6 +35,7 @@ public sealed class WindowsOverlay : MonoBehaviour
     private bool isTopMost;
 
     public bool IsClickThrough => isClickThrough;
+    public bool IsTopMost => isTopMost;
 
     public void Initialize()
     {
@@ -60,7 +61,7 @@ public sealed class WindowsOverlay : MonoBehaviour
 
         SetWindowPos(
             windowHandle,
-            enabled ? HwndTopMost : HwndNoTopMost,
+            GetTopMostInsertAfter(),
             0,
             0,
             0,
@@ -224,7 +225,7 @@ public sealed class WindowsOverlay : MonoBehaviour
         Screen.SetResolution(overlayWorkArea.width, overlayWorkArea.height, false);
         SetWindowPos(
             windowHandle,
-            HwndTopMost,
+            GetTopMostInsertAfter(),
             overlayWorkArea.x,
             overlayWorkArea.y,
             overlayWorkArea.width,
@@ -242,8 +243,17 @@ public sealed class WindowsOverlay : MonoBehaviour
         }
 
         var exStyle = GetWindowLongPtr(windowHandle, GwlExStyle).ToInt64();
-        exStyle |= WsExLayered | WsExToolWindow | WsExTopMost;
+        exStyle |= WsExLayered | WsExToolWindow;
         exStyle &= ~WsExAppWindow;
+
+        if (isTopMost)
+        {
+            exStyle |= WsExTopMost;
+        }
+        else
+        {
+            exStyle &= ~WsExTopMost;
+        }
 
         if (clickThrough)
         {
@@ -256,7 +266,7 @@ public sealed class WindowsOverlay : MonoBehaviour
 
         SetWindowLongPtr(windowHandle, GwlExStyle, new IntPtr(exStyle));
         ApplyColorKeyTransparency();
-        SetWindowPos(windowHandle, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate | SwpFrameChanged | SwpShowWindow);
+        SetWindowPos(windowHandle, GetTopMostInsertAfter(), 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate | SwpFrameChanged | SwpShowWindow);
         #endif
     }
 
@@ -264,8 +274,17 @@ public sealed class WindowsOverlay : MonoBehaviour
     {
         #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
         var exStyle = GetWindowLongPtr(windowHandle, GwlExStyle).ToInt64();
-        exStyle |= WsExLayered | WsExToolWindow | WsExTopMost;
+        exStyle |= WsExLayered | WsExToolWindow;
         exStyle &= ~WsExAppWindow;
+
+        if (isTopMost)
+        {
+            exStyle |= WsExTopMost;
+        }
+        else
+        {
+            exStyle &= ~WsExTopMost;
+        }
 
         if (clickThrough)
         {
@@ -343,7 +362,7 @@ public sealed class WindowsOverlay : MonoBehaviour
         Screen.SetResolution(overlayWorkArea.width, overlayWorkArea.height, false);
         SetWindowPos(
             windowHandle,
-            HwndTopMost,
+            GetTopMostInsertAfter(),
             overlayWorkArea.x,
             overlayWorkArea.y,
             overlayWorkArea.width,
@@ -359,7 +378,7 @@ public sealed class WindowsOverlay : MonoBehaviour
         ApplyOverlayExtendedStyles(isClickThrough);
         SetWindowPos(
             windowHandle,
-            HwndTopMost,
+            GetTopMostInsertAfter(),
             overlayWorkArea.x,
             overlayWorkArea.y,
             overlayWorkArea.width,
@@ -381,7 +400,7 @@ public sealed class WindowsOverlay : MonoBehaviour
         SetWindowLongPtr(windowHandle, GwlStyle, new IntPtr(WsPopup | WsVisible));
         SetWindowPos(
             windowHandle,
-            HwndTopMost,
+            GetTopMostInsertAfter(),
             overlayWorkArea.x,
             overlayWorkArea.y,
             overlayWorkArea.width,
@@ -389,6 +408,11 @@ public sealed class WindowsOverlay : MonoBehaviour
             SwpNoActivate | SwpFrameChanged | SwpShowWindow);
         ApplyOverlayWindowStyles(isClickThrough);
         #endif
+    }
+
+    private IntPtr GetTopMostInsertAfter()
+    {
+        return isTopMost ? HwndTopMost : HwndNoTopMost;
     }
 
     private Vector2 ScreenPointToOverlay(Point point)

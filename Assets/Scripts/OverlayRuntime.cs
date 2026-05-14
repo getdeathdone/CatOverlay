@@ -373,8 +373,8 @@ public sealed class OverlayRuntime : MonoBehaviour
         FillEllipse(texture, 34, 52, 23, 22, fur);
         FillTriangle(texture, new Vector2Int(18, 66), new Vector2Int(28, 82), new Vector2Int(38, 66), furDark);
         FillTriangle(texture, new Vector2Int(34, 68), new Vector2Int(48, 82), new Vector2Int(52, 62), furDark);
-        FillEllipse(texture, 101, 47, 16, 10, furDark);
-        FillEllipse(texture, 109, 54, 20, 8, furDark);
+        FillEllipse(texture, 110, 47, 16, 10, furDark);
+        FillEllipse(texture, 101, 54, 20, 8, furDark);
         FillEllipse(texture, 32, 44, 9, 7, white);
         FillEllipse(texture, 43, 44, 9, 7, white);
         FillEllipse(texture, 32, 44, 3, 4, eye);

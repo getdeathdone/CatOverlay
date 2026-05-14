@@ -15,7 +15,6 @@ public sealed class OverlayRuntime : MonoBehaviour
     private Text statusText;
     private RectTransform animalRect;
     private bool hotkeyWasDown;
-    private bool trayHotkeyWasDown;
     private bool workMode;
     private bool workModeBeforeTray;
 
@@ -54,13 +53,10 @@ public sealed class OverlayRuntime : MonoBehaviour
 
         hotkeyWasDown = hotkeyDown;
 
-        bool trayHotkeyDown = overlay.IsTrayHotkeyPressed();
-        if (trayHotkeyDown && !trayHotkeyWasDown)
+        if (Input.GetKeyDown(KeyCode.T))
         {
             MinimizeToTray();
         }
-
-        trayHotkeyWasDown = trayHotkeyDown;
 
         if (Input.GetKeyDown(KeyCode.Escape))
         {

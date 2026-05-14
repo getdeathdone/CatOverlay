@@ -97,9 +97,13 @@ public sealed class WindowsOverlay : MonoBehaviour
 
     public bool IsTrayHotkeyPressed()
     {
+        return IsGlobalTrayHotkeyPressed();
+    }
+
+    public static bool IsGlobalTrayHotkeyPressed()
+    {
         #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-        bool t = (GetAsyncKeyState(0x54) & 0x8000) != 0;
-        return t;
+        return (GetAsyncKeyState(0x54) & 0x8000) != 0;
         #else
         return false;
         #endif

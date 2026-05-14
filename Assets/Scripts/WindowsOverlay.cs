@@ -119,7 +119,7 @@ public sealed class WindowsOverlay : MonoBehaviour
             return;
         }
 
-        ApplyWorkArea(nextWorkArea);
+        MoveWindowToWorkArea(nextWorkArea);
         #endif
     }
 
@@ -272,6 +272,29 @@ public sealed class WindowsOverlay : MonoBehaviour
             overlayWorkArea.width,
             overlayWorkArea.height,
             SwpNoActivate | SwpFrameChanged | SwpShowWindow);
+        #endif
+    }
+
+    private void MoveWindowToWorkArea(RectInt workArea)
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        overlayWorkArea = workArea;
+
+        if (windowHandle == IntPtr.Zero)
+        {
+            windowHandle = ResolveWindowHandle();
+        }
+
+        SetWindowLongPtr(windowHandle, GwlStyle, new IntPtr(WsPopup | WsVisible));
+        SetWindowPos(
+            windowHandle,
+            HwndTopMost,
+            overlayWorkArea.x,
+            overlayWorkArea.y,
+            overlayWorkArea.width,
+            overlayWorkArea.height,
+            SwpNoActivate | SwpFrameChanged | SwpShowWindow);
+        ApplyOverlayWindowStyles(isClickThrough);
         #endif
     }
 

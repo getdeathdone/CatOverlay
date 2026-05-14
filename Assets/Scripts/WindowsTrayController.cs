@@ -11,6 +11,11 @@ public sealed class WindowsTrayController : MonoBehaviour
     private const int WmRButtonUp = 0x0205;
     private const int WmCommand = 0x0111;
     private const int GwlpWndProc = -4;
+    private const int GclpHIcon = -14;
+    private const int GclpHIconSmall = -34;
+    private const int ImageIcon = 1;
+    private const int LrDefaultSize = 0x00000040;
+    private const int LrShared = 0x00008000;
     private const uint MfString = 0x00000000;
     private const uint MfSeparator = 0x00000800;
     private const uint TpmRightButton = 0x0002;
@@ -106,7 +111,7 @@ public sealed class WindowsTrayController : MonoBehaviour
         var data = CreateNotifyIconData();
         data.uFlags = NifMessage | NifIcon | NifTip;
         data.uCallbackMessage = CallbackMessage;
-        data.hIcon = LoadIcon(IntPtr.Zero, new IntPtr(IdiApplication));
+        data.hIcon = GetApplicationIcon();
         data.szTip = "Animal Overlay";
         Shell_NotifyIcon(NimAdd, ref data);
         trayIconAdded = true;
@@ -201,6 +206,31 @@ public sealed class WindowsTrayController : MonoBehaviour
 
     private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+    private IntPtr GetApplicationIcon()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        IntPtr icon = GetClassLongPtr(windowHandle, GclpHIconSmall);
+        if (icon != IntPtr.Zero)
+        {
+            return icon;
+        }
+
+        icon = GetClassLongPtr(windowHandle, GclpHIcon);
+        if (icon != IntPtr.Zero)
+        {
+            return icon;
+        }
+
+        icon = LoadImage(IntPtr.Zero, new IntPtr(IdiApplication), ImageIcon, 16, 16, LrDefaultSize | LrShared);
+        if (icon != IntPtr.Zero)
+        {
+            return icon;
+        }
+        #endif
+
+        return LoadIcon(IntPtr.Zero, new IntPtr(IdiApplication));
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct Point
     {
@@ -237,6 +267,9 @@ public sealed class WindowsTrayController : MonoBehaviour
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr LoadIcon(IntPtr hInstance, IntPtr lpIconName);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr LoadImage(IntPtr hinst, IntPtr lpszName, int uType, int cxDesired, int cyDesired, int fuLoad);
+
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out Point lpPoint);
 
@@ -267,10 +300,23 @@ public sealed class WindowsTrayController : MonoBehaviour
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
     private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
+    [DllImport("user32.dll", EntryPoint = "GetClassLong")]
+    private static extern uint GetClassLong32(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "GetClassLongPtr")]
+    private static extern IntPtr GetClassLongPtr64(IntPtr hWnd, int nIndex);
+
     private static IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong)
     {
         return IntPtr.Size == 8
             ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong)
             : new IntPtr(SetWindowLong32(hWnd, nIndex, dwNewLong.ToInt32()));
+    }
+
+    private static IntPtr GetClassLongPtr(IntPtr hWnd, int nIndex)
+    {
+        return IntPtr.Size == 8
+            ? GetClassLongPtr64(hWnd, nIndex)
+            : new IntPtr(GetClassLong32(hWnd, nIndex));
     }
 }

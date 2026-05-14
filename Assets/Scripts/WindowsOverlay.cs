@@ -8,6 +8,7 @@ public sealed class WindowsOverlay : MonoBehaviour
     private const int GwlStyle = -16;
     private const int GwlExStyle = -20;
     private const uint SpiGetWorkArea = 0x0030;
+    private const uint MonitorDefaultToNearest = 0x00000002;
     private const long WsPopup = 0x80000000L;
     private const long WsVisible = 0x10000000L;
     private const int WsExTopMost = 0x00000008;
@@ -94,14 +95,32 @@ public sealed class WindowsOverlay : MonoBehaviour
 
     public Vector2 GetCursorScreenPosition()
     {
-        #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
         if (GetCursorPos(out var point))
         {
-            return new Vector2(point.X - overlayWorkArea.x, overlayWorkArea.height - (point.Y - overlayWorkArea.y));
+            return ScreenPointToOverlay(point);
         }
         #endif
 
         return Input.mousePosition;
+    }
+
+    public void MoveToMonitorUnderCursor()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        if (!GetCursorPos(out var point))
+        {
+            return;
+        }
+
+        RectInt nextWorkArea = GetMonitorWorkArea(point);
+        if (IsSameRect(nextWorkArea, overlayWorkArea))
+        {
+            return;
+        }
+
+        ApplyWorkArea(nextWorkArea);
+        #endif
     }
 
     private IEnumerator ConfigureWindowAfterUnityCreatesIt()
@@ -219,6 +238,56 @@ public sealed class WindowsOverlay : MonoBehaviour
         return new RectInt(0, 0, Screen.width, Screen.height);
     }
 
+    private RectInt GetMonitorWorkArea(Point point)
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        IntPtr monitor = MonitorFromPoint(point, MonitorDefaultToNearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
+        {
+            return new RectInt(info.Work.Left, info.Work.Top, info.Work.Right - info.Work.Left, info.Work.Bottom - info.Work.Top);
+        }
+        #endif
+
+        return GetWindowsWorkArea();
+    }
+
+    private void ApplyWorkArea(RectInt workArea)
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        overlayWorkArea = workArea;
+
+        if (windowHandle == IntPtr.Zero)
+        {
+            windowHandle = ResolveWindowHandle();
+        }
+
+        SetWindowLongPtr(windowHandle, GwlStyle, new IntPtr(WsPopup | WsVisible));
+        Screen.SetResolution(overlayWorkArea.width, overlayWorkArea.height, false);
+        SetWindowPos(
+            windowHandle,
+            HwndTopMost,
+            overlayWorkArea.x,
+            overlayWorkArea.y,
+            overlayWorkArea.width,
+            overlayWorkArea.height,
+            SwpNoActivate | SwpFrameChanged | SwpShowWindow);
+        #endif
+    }
+
+    private Vector2 ScreenPointToOverlay(Point point)
+    {
+        return new Vector2(point.X - overlayWorkArea.x, overlayWorkArea.height - (point.Y - overlayWorkArea.y));
+    }
+
+    private bool IsSameRect(RectInt a, RectInt b)
+    {
+        return a.x == b.x
+            && a.y == b.y
+            && a.width == b.width
+            && a.height == b.height;
+    }
+
     #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
     [StructLayout(LayoutKind.Sequential)]
     private struct WinRect
@@ -227,6 +296,15 @@ public sealed class WindowsOverlay : MonoBehaviour
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public WinRect Monitor;
+        public WinRect Work;
+        public uint Flags;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -241,6 +319,12 @@ public sealed class WindowsOverlay : MonoBehaviour
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out Point lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(Point pt, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);

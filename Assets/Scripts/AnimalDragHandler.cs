@@ -8,6 +8,7 @@ public sealed class AnimalDragHandler : MonoBehaviour, IPointerDownHandler, IDra
     private RectTransform parentRect;
     private AnimalWalker walker;
     private AnimalSpriteAnimator animator;
+    private WindowsOverlay overlay;
     private Vector2 pointerOffset;
 
     private void Awake()
@@ -16,6 +17,7 @@ public sealed class AnimalDragHandler : MonoBehaviour, IPointerDownHandler, IDra
         parentRect = rectTransform.parent as RectTransform;
         walker = GetComponent<AnimalWalker>();
         animator = GetComponent<AnimalSpriteAnimator>();
+        overlay = Object.FindObjectOfType<WindowsOverlay>();
     }
 
     public void OnPointerDown(PointerEventData eventData)
@@ -35,9 +37,11 @@ public sealed class AnimalDragHandler : MonoBehaviour, IPointerDownHandler, IDra
             animator.SetDragging(true);
         }
 
+        EnsureOverlayReference();
+
         RectTransformUtility.ScreenPointToLocalPointInRectangle(
             parentRect,
-            eventData.position,
+            overlay != null ? overlay.GetCursorScreenPosition() : eventData.position,
             eventData.pressEventCamera,
             out var localPointerPosition);
 
@@ -51,9 +55,16 @@ public sealed class AnimalDragHandler : MonoBehaviour, IPointerDownHandler, IDra
             return;
         }
 
+        EnsureOverlayReference();
+        if (overlay != null)
+        {
+            overlay.MoveToMonitorUnderCursor();
+            Canvas.ForceUpdateCanvases();
+        }
+
         RectTransformUtility.ScreenPointToLocalPointInRectangle(
             parentRect,
-            eventData.position,
+            overlay != null ? overlay.GetCursorScreenPosition() : eventData.position,
             eventData.pressEventCamera,
             out var localPointerPosition);
 
@@ -62,6 +73,13 @@ public sealed class AnimalDragHandler : MonoBehaviour, IPointerDownHandler, IDra
 
     public void OnPointerUp(PointerEventData eventData)
     {
+        EnsureOverlayReference();
+        if (overlay != null)
+        {
+            overlay.MoveToMonitorUnderCursor();
+            Canvas.ForceUpdateCanvases();
+        }
+
         if (walker != null)
         {
             walker.SetBottomPadding(rectTransform.anchoredPosition.y);
@@ -84,5 +102,13 @@ public sealed class AnimalDragHandler : MonoBehaviour, IPointerDownHandler, IDra
         position.x = Mathf.Clamp(position.x, -halfParentWidth + halfWidth, halfParentWidth - halfWidth);
         position.y = Mathf.Clamp(position.y, 0f, halfParentHeight * 2f - height);
         return position;
+    }
+
+    private void EnsureOverlayReference()
+    {
+        if (overlay == null)
+        {
+            overlay = Object.FindObjectOfType<WindowsOverlay>();
+        }
     }
 }

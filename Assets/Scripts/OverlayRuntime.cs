@@ -393,6 +393,16 @@ public sealed class OverlayRuntime : MonoBehaviour
     {
         workMode = true;
 
+        if (trayController != null && trayController.IsMinimizedToTray)
+        {
+            trayController.RestoreFromTray();
+        }
+
+        if (animalCanvas != null)
+        {
+            animalCanvas.enabled = true;
+        }
+
         if (controlsCanvas != null)
         {
             controlsCanvas.enabled = false;

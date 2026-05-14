@@ -88,8 +88,8 @@ public sealed class WindowsOverlay : MonoBehaviour
         #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         bool ctrl = (GetAsyncKeyState(0x11) & 0x8000) != 0;
         bool alt = (GetAsyncKeyState(0x12) & 0x8000) != 0;
-        bool o = (GetAsyncKeyState(0x4F) & 0x8000) != 0;
-        return ctrl && alt && o;
+        bool p = (GetAsyncKeyState(0x50) & 0x8000) != 0;
+        return ctrl && alt && p;
         #else
         return false;
         #endif
@@ -141,8 +141,8 @@ public sealed class WindowsOverlay : MonoBehaviour
             return;
         }
 
+        PrepareHiddenOverlayWindow();
         ShowWindow(windowHandle, SwShowNoActivate);
-        ApplyBorderlessFullscreenWindow();
         ApplyTransparentFrame();
         ApplyOverlayWindowStyles(isClickThrough);
         SetTopMost(true);
@@ -260,6 +260,27 @@ public sealed class WindowsOverlay : MonoBehaviour
         #endif
     }
 
+    private void ApplyOverlayExtendedStyles(bool clickThrough)
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        var exStyle = GetWindowLongPtr(windowHandle, GwlExStyle).ToInt64();
+        exStyle |= WsExLayered | WsExToolWindow | WsExTopMost;
+        exStyle &= ~WsExAppWindow;
+
+        if (clickThrough)
+        {
+            exStyle |= WsExTransparent;
+        }
+        else
+        {
+            exStyle &= ~WsExTransparent;
+        }
+
+        SetWindowLongPtr(windowHandle, GwlExStyle, new IntPtr(exStyle));
+        ApplyColorKeyTransparency();
+        #endif
+    }
+
     private void ApplyColorKeyTransparency()
     {
         #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
@@ -328,6 +349,22 @@ public sealed class WindowsOverlay : MonoBehaviour
             overlayWorkArea.width,
             overlayWorkArea.height,
             SwpNoActivate | SwpFrameChanged | SwpShowWindow);
+        #endif
+    }
+
+    private void PrepareHiddenOverlayWindow()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        SetWindowLongPtr(windowHandle, GwlStyle, new IntPtr(WsPopup | WsVisible));
+        ApplyOverlayExtendedStyles(isClickThrough);
+        SetWindowPos(
+            windowHandle,
+            HwndTopMost,
+            overlayWorkArea.x,
+            overlayWorkArea.y,
+            overlayWorkArea.width,
+            overlayWorkArea.height,
+            SwpNoActivate | SwpFrameChanged);
         #endif
     }
 

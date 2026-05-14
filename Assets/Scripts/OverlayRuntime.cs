@@ -419,7 +419,7 @@ public sealed class OverlayRuntime : MonoBehaviour
 
         if (statusText != null)
         {
-            statusText.text = "Test mode: Start enables click-through. Press Ctrl + Alt + O to show this panel, T to minimize to tray, Esc to quit.";
+            statusText.text = "Test mode: Start enables click-through. Press Ctrl + Alt + P to show this panel, T to minimize to tray, Esc to quit.";
         }
     }
 

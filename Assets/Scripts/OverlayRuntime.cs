@@ -9,11 +9,15 @@ public sealed class OverlayRuntime : MonoBehaviour
     private const float AnimalBottomSafePadding = 96f;
 
     private WindowsOverlay overlay;
+    private WindowsTrayController trayController;
+    private Canvas animalCanvas;
     private Canvas controlsCanvas;
     private Text statusText;
     private RectTransform animalRect;
     private bool hotkeyWasDown;
+    private bool trayHotkeyWasDown;
     private bool workMode;
+    private bool workModeBeforeTray;
 
     private void Awake()
     {
@@ -50,6 +54,14 @@ public sealed class OverlayRuntime : MonoBehaviour
 
         hotkeyWasDown = hotkeyDown;
 
+        bool trayHotkeyDown = overlay.IsTrayHotkeyPressed();
+        if (trayHotkeyDown && !trayHotkeyWasDown)
+        {
+            MinimizeToTray();
+        }
+
+        trayHotkeyWasDown = trayHotkeyDown;
+
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             Application.Quit();
@@ -70,6 +82,15 @@ public sealed class OverlayRuntime : MonoBehaviour
         }
 
         overlay.Initialize();
+        trayController = GetComponent<WindowsTrayController>();
+        if (trayController == null)
+        {
+            trayController = gameObject.AddComponent<WindowsTrayController>();
+        }
+
+        trayController.Initialize(overlay);
+        trayController.RestoreRequested -= RestoreFromTray;
+        trayController.RestoreRequested += RestoreFromTray;
         SetSetupMode();
     }
 
@@ -86,6 +107,7 @@ public sealed class OverlayRuntime : MonoBehaviour
         CreateAnimalLayer();
         CreateControls();
         WireStartButton();
+        WireTrayButton();
     }
 
     private void CreateCamera()
@@ -128,8 +150,8 @@ public sealed class OverlayRuntime : MonoBehaviour
 
     private void CreateAnimalLayer()
     {
-        var canvas = CreateCanvas("Animal Layer", 0);
-        var existingAnimal = canvas.transform.Find("Test Cat");
+        animalCanvas = CreateCanvas("Animal Layer", 0);
+        var existingAnimal = animalCanvas.transform.Find("Test Cat");
         if (existingAnimal != null)
         {
             animalRect = existingAnimal.GetComponent<RectTransform>();
@@ -159,7 +181,7 @@ public sealed class OverlayRuntime : MonoBehaviour
         }
 
         var animal = new GameObject("Test Cat");
-        animal.transform.SetParent(canvas.transform, false);
+        animal.transform.SetParent(animalCanvas.transform, false);
 
         var image = animal.AddComponent<Image>();
         image.sprite = CreateAnimalSprite();
@@ -213,7 +235,8 @@ public sealed class OverlayRuntime : MonoBehaviour
         statusRect.offsetMin = new Vector2(24f, -118f);
         statusRect.offsetMax = new Vector2(-24f, -70f);
 
-        CreateButton(panel.transform, "StartButton", "Start overlay", new Vector2(0f, -54f), EnterWorkMode);
+        CreateButton(panel.transform, "StartButton", "Start overlay", new Vector2(-126f, -54f), EnterWorkMode);
+        CreateButton(panel.transform, "TrayButton", "To tray", new Vector2(126f, -54f), MinimizeToTray);
     }
 
     private Canvas CreateCanvas(string name, int sortingOrder)
@@ -288,7 +311,7 @@ public sealed class OverlayRuntime : MonoBehaviour
         rect.anchorMin = new Vector2(0.5f, 0f);
         rect.anchorMax = new Vector2(0.5f, 0f);
         rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(240f, 46f);
+        rect.sizeDelta = new Vector2(210f, 46f);
         rect.anchoredPosition = anchoredPosition;
 
         var text = CreateText(buttonObject.transform, "Label", label, 18, FontStyle.Bold);
@@ -309,6 +332,18 @@ public sealed class OverlayRuntime : MonoBehaviour
 
         button.onClick.RemoveAllListeners();
         button.onClick.AddListener(EnterWorkMode);
+    }
+
+    private void WireTrayButton()
+    {
+        var trayButtonObject = GameObject.Find("TrayButton");
+        if (trayButtonObject == null || !trayButtonObject.TryGetComponent(out Button button))
+        {
+            return;
+        }
+
+        button.onClick.RemoveAllListeners();
+        button.onClick.AddListener(MinimizeToTray);
     }
 
     private Text FindStatusText()
@@ -388,7 +423,62 @@ public sealed class OverlayRuntime : MonoBehaviour
 
         if (statusText != null)
         {
-            statusText.text = "Test mode: the button enables click-through. Press Ctrl + Alt + O to show this panel again. Press Esc to quit.";
+            statusText.text = "Test mode: Start enables click-through. Press Ctrl + Alt + O to show this panel, T to minimize to tray, Esc to quit.";
+        }
+    }
+
+    private void MinimizeToTray()
+    {
+        if (trayController == null || trayController.IsMinimizedToTray)
+        {
+            return;
+        }
+
+        workModeBeforeTray = workMode;
+
+        if (animalCanvas != null)
+        {
+            animalCanvas.enabled = false;
+        }
+
+        if (controlsCanvas != null)
+        {
+            controlsCanvas.enabled = false;
+        }
+
+        if (overlay != null)
+        {
+            overlay.SetClickThrough(false);
+        }
+
+        trayController.MinimizeToTray();
+    }
+
+    private void RestoreFromTray()
+    {
+        if (animalCanvas != null)
+        {
+            animalCanvas.enabled = true;
+        }
+
+        if (workModeBeforeTray)
+        {
+            workMode = true;
+
+            if (controlsCanvas != null)
+            {
+                controlsCanvas.enabled = false;
+            }
+
+            if (overlay != null)
+            {
+                overlay.SetTopMost(true);
+                UpdateAnimalBlockedZone();
+            }
+        }
+        else
+        {
+            SetSetupMode();
         }
     }
 

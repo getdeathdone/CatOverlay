@@ -23,6 +23,8 @@ public sealed class WindowsOverlay : MonoBehaviour
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpFrameChanged = 0x0020;
     private const uint SwpShowWindow = 0x0040;
+    private const int SwHide = 0;
+    private const int SwShowNoActivate = 4;
 
     private static readonly IntPtr HwndTopMost = new IntPtr(-1);
     private static readonly IntPtr HwndNoTopMost = new IntPtr(-2);
@@ -90,6 +92,56 @@ public sealed class WindowsOverlay : MonoBehaviour
         return ctrl && alt && o;
         #else
         return false;
+        #endif
+    }
+
+    public bool IsTrayHotkeyPressed()
+    {
+        #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        bool t = (GetAsyncKeyState(0x54) & 0x8000) != 0;
+        return t;
+        #else
+        return false;
+        #endif
+    }
+
+    public IntPtr GetWindowHandle()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        if (windowHandle == IntPtr.Zero)
+        {
+            windowHandle = ResolveWindowHandle();
+        }
+
+        return windowHandle;
+        #else
+        return IntPtr.Zero;
+        #endif
+    }
+
+    public void HideWindow()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        if (GetWindowHandle() != IntPtr.Zero)
+        {
+            ShowWindow(windowHandle, SwHide);
+        }
+        #endif
+    }
+
+    public void ShowWindowFromTray()
+    {
+        #if !UNITY_EDITOR && UNITY_STANDALONE_WIN
+        if (GetWindowHandle() == IntPtr.Zero)
+        {
+            return;
+        }
+
+        ShowWindow(windowHandle, SwShowNoActivate);
+        ApplyBorderlessFullscreenWindow();
+        ApplyTransparentFrame();
+        ApplyOverlayWindowStyles(isClickThrough);
+        SetTopMost(true);
         #endif
     }
 
@@ -342,6 +394,9 @@ public sealed class WindowsOverlay : MonoBehaviour
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out Point lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromPoint(Point pt, uint dwFlags);
